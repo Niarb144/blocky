@@ -21,18 +21,25 @@ const DASH_DURATION := 0.15
 const DASH_COOLDOWN := 0.5
 
 # Upward wall dash
-const WALL_DASH_SPEED := 700.0
-
 var is_dashing: bool = false
 var dash_timer: float = 0.0
 var dash_cooldown_timer: float = 0.0
 var dash_direction: float = 1.0
 
+# Jump buffer
+const JUMP_BUFFER_TIME := 0.12
+var jump_buffer_timer: float = 0.0
+
+# Wall smoothing
+const WALL_COYOTE_TIME := 0.10
+var wall_coyote_timer: float = 0.0
 
 # Wall movement
 const WALL_SLIDE_SPEED := 100.0
 const WALL_JUMP_VELOCITY := -400.0
-const WALL_JUMP_HORIZONTAL_SPEED := 350.0
+const WALL_JUMP_PUSH := 0.0   # small value like 40.0 nudges you off the wall
+var wall_jump_used: bool = false
+var last_wall_jump_side: float = 0.0
 var wall_detected: bool = false
 var wall_normal: Vector2 = Vector2.ZERO
 
@@ -427,6 +434,17 @@ func _physics_process(delta: float) -> void:
 	# --------------------------------------------------------
 	# WALL DETECTION
 	# --------------------------------------------------------
+	if Input.is_action_just_pressed("dash") and dash_cooldown_timer <= 0.0 and not is_wall_grabbing:
+		start_dash()
+	# --------------------------------------------------------
+	# JUMP BUFFER
+	# --------------------------------------------------------
+
+	if Input.is_action_just_pressed("jump"):
+		jump_buffer_timer = JUMP_BUFFER_TIME
+	else:
+		jump_buffer_timer = maxf(jump_buffer_timer - delta, 0.0)
+
 
 	update_wall_grab()
 
@@ -465,14 +483,21 @@ func _physics_process(delta: float) -> void:
 			velocity.y += GRAVITY * delta
 
 
-	# --------------------------------------------------------
+		# --------------------------------------------------------
 	# COYOTE TIME
 	# --------------------------------------------------------
 
 	if is_on_floor():
 		coyote_timer = COYOTE_TIME
+		wall_coyote_timer = 0.0
+		wall_jump_used = false
 	else:
 		coyote_timer -= delta
+
+	if is_wall_grabbing:
+		wall_coyote_timer = WALL_COYOTE_TIME
+	else:
+		wall_coyote_timer = maxf(wall_coyote_timer - delta, 0.0)
 
 
 	# --------------------------------------------------------
@@ -483,26 +508,28 @@ func _physics_process(delta: float) -> void:
 
 
 	# --------------------------------------------------------
-	# JUMP
+	# JUMP (uses buffered input)
 	# --------------------------------------------------------
 
-	if Input.is_action_just_pressed("jump"):
+	if jump_buffer_timer > 0.0:
 
 		# Normal jump
 		if coyote_timer > 0.0:
-
 			velocity.y = JUMP_VELOCITY
 			coyote_timer = 0.0
+			jump_buffer_timer = 0.0
 
-		# Wall jump
-		elif is_wall_grabbing:
-
+		# Wall jump: straight up, once per wall
+		elif is_wall_grabbing or wall_coyote_timer > 0.0:
 			velocity.y = WALL_JUMP_VELOCITY
+			velocity.x = wall_normal.x * WALL_JUMP_PUSH
 
-			# Push player away from wall
-			velocity.x = wall_normal.x * WALL_JUMP_HORIZONTAL_SPEED
+			wall_jump_used = true
+			last_wall_jump_side = wall_normal.x
 
 			is_wall_grabbing = false
+			wall_coyote_timer = 0.0
+			jump_buffer_timer = 0.0
 
 
 	# --------------------------------------------------------
@@ -510,25 +537,15 @@ func _physics_process(delta: float) -> void:
 	# --------------------------------------------------------
 
 	if is_wall_grabbing:
-
-		# Completely stop horizontal movement while grabbing
 		velocity.x = 0.0
 
 	elif direction != 0:
-
 		velocity.x = direction * SPEED
-		var facing_left := direction < 0
-
-		animated_sprite.flip_h = facing_left
+		animated_sprite.flip_h = direction < 0
 		update_combat_facing()
 
 	else:
-
-		velocity.x = move_toward(
-			velocity.x,
-			0,
-			SPEED
-		)
+		velocity.x = move_toward(velocity.x, 0, SPEED)
 
 
 	# --------------------------------------------------------
@@ -570,7 +587,7 @@ func update_dash_timers(delta: float) -> void:
 
 func start_dash() -> void:
 
-	if is_dead or is_hurt or dash_cooldown_timer > 0.0:
+	if is_dead or is_hurt or is_wall_grabbing or dash_cooldown_timer > 0.0:
 		return
 
 	cancel_attack()
@@ -600,38 +617,23 @@ func start_dash() -> void:
 	)
 
 
-	# --------------------------------------------------------
-	# WALL DASH
-	# --------------------------------------------------------
-
-	if is_wall_grabbing:
-
-		# Dash upward when attached to a wall
-		velocity.x = 0.0
-		velocity.y = -WALL_DASH_SPEED
-
-		is_wall_grabbing = false
-
-		return
-
-
-	# --------------------------------------------------------
-	# NORMAL DASH
-	# --------------------------------------------------------
-
-	var direction := Input.get_axis(
-		"move_left",
-		"move_right"
-	)
-
+	var direction := Input.get_axis("move_left", "move_right")
 
 	if direction != 0:
-
 		dash_direction = direction
-
 	else:
-
 		dash_direction = -1.0 if animated_sprite.flip_h else 1.0
+
+	animated_sprite.flip_h = dash_direction < 0.0
+	update_combat_facing()
+	velocity.x = dash_direction * DASH_SPEED
+	velocity.y = 0.0
+
+#	FLIP CHARACTER
+	animated_sprite.flip_h = dash_direction < 0.0
+	update_combat_facing()
+	velocity.x = dash_direction * DASH_SPEED
+	velocity.y = 0.0
 
 
 	animated_sprite.flip_h = dash_direction < 0.0
@@ -641,47 +643,32 @@ func start_dash() -> void:
 
 
 func handle_dash() -> void:
-
-	# Wall dash travels vertically
-	if velocity.y < 0.0 and velocity.x == 0.0:
-
-		velocity.y = -WALL_DASH_SPEED
-		velocity.x = 0.0
-
-	# Normal dash travels horizontally
-	else:
-
-		velocity.x = dash_direction * DASH_SPEED
-		velocity.y = 0.0
+	velocity.x = dash_direction * DASH_SPEED
+	velocity.y = 0.0
 
 func update_wall_grab() -> void:
-
 	is_wall_grabbing = false
 
-
-	# Cannot grab walls while standing on floor
 	if is_on_floor():
 		return
 
-
-	# No wall detected
 	if not is_on_wall():
 		return
 
+	var normal := get_wall_normal()
+	wall_normal = normal
 
-	wall_normal = get_wall_normal()
+	var direction := Input.get_axis("move_left", "move_right")
 
+	# Must be pressing toward the wall
+	if direction * normal.x >= 0:
+		return
 
-	var direction := Input.get_axis(
-		"move_left",
-		"move_right"
-	)
+	# Already used the jump on this wall; a wall on the other side resets it
+	if wall_jump_used and is_equal_approx(normal.x, last_wall_jump_side):
+		return
 
-
-	# Player must actively press toward the wall
-	if direction * wall_normal.x < 0:
-
-		is_wall_grabbing = true
+	is_wall_grabbing=true
 		
 func update_wall_debug() -> void:
 	wall_detected = is_on_wall()
