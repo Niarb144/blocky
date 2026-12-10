@@ -28,7 +28,7 @@ position = Vector2(1311, 485)
 sanctuary_id = "sanctuary_02"
 
 [node name="Player" parent="." unique_id=378940393 instance=ExtResource("2_v36qu")]
-position = Vector2(87, 114)
+position = Vector2(1301, 562)
 
 [node name="Platform" type="Node" parent="." unique_id=1101752635]
 

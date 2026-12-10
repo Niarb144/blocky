@@ -32,7 +32,7 @@ visible = false
 position = Vector2(818, 501)
 
 [node name="Player" parent="." unique_id=378940393 instance=ExtResource("3_wqkje")]
-position = Vector2(44, 168.99998)
+position = Vector2(795.00006, 561)
 
 [node name="Exits" type="Node2D" parent="." unique_id=915114804]
 

@@ -21,10 +21,11 @@ var fast_travel_menu_open: bool = false
 # 0 = Rest & Save
 # 1 = Upgrade
 # 2 = Fast Travel
+# 3 = Close Menu
 
 var selected_option: int = 0
 
-const OPTION_COUNT: int = 3
+const OPTION_COUNT: int = 4
 
 # ==================================================
 # SCENE REFERENCES
@@ -44,6 +45,10 @@ const OPTION_COUNT: int = 3
 
 @onready var fast_travel_option: Label = (
 	$SanctuaryUI/InteractionMenu/PanelContainer/VBoxContainer/FastTravelOption
+)
+
+@onready var close_option: Label = (
+	$SanctuaryUI/InteractionMenu/PanelContainer/VBoxContainer/CloseOption
 )
 
 @onready var upgrade_menu = $SanctuaryUpgradeMenu
@@ -230,13 +235,15 @@ func update_options() -> void:
 	var options: Array[Label] = [
 		rest_option,
 		upgrade_option,
-		fast_travel_option
+		fast_travel_option,
+		close_option
 	]
 
 	var names: Array[String] = [
 		"REST & SAVE",
 		"UPGRADE",
-		"FAST TRAVEL"
+		"FAST TRAVEL",
+		"CLOSE"
 	]
 
 	for i in range(options.size()):
@@ -272,6 +279,9 @@ func confirm_selection() -> void:
 
 		2:
 			open_fast_travel_menu()
+			
+		3: 
+			close_sanctuary_menu()
 
 
 # ==================================================
