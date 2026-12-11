@@ -21,10 +21,11 @@ var fast_travel_menu_open: bool = false
 # 0 = Rest & Save
 # 1 = Upgrade
 # 2 = Fast Travel
+# 3 = Close Menu
 
 var selected_option: int = 0
 
-const OPTION_COUNT: int = 3
+const OPTION_COUNT: int = 4
 
 # ==================================================
 # SCENE REFERENCES
@@ -44,6 +45,10 @@ const OPTION_COUNT: int = 3
 
 @onready var fast_travel_option: Label = (
 	$SanctuaryUI/InteractionMenu/PanelContainer/VBoxContainer/FastTravelOption
+)
+
+@onready var close_option: Label = (
+	$SanctuaryUI/InteractionMenu/PanelContainer/VBoxContainer/CloseOption
 )
 
 @onready var upgrade_menu = $SanctuaryUpgradeMenu
@@ -115,8 +120,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			confirm_selection()
 			get_viewport().set_input_as_handled()
 
-		elif event.is_action("ui_cancel"):
-			close_sanctuary_menu()
+		elif _is_cancel(event):
+			close_all_menus()
 			get_viewport().set_input_as_handled()
 
 		return
@@ -190,6 +195,25 @@ func close_sanctuary_menu() -> void:
 
 	print("SANCTUARY: Menu closed.")
 
+#===================================================
+#CLOSE MENU
+#===================================================
+func close_all_menus() -> void:
+
+	# Close submenus first. Their menu_closed signal flips
+	# sanctuary_menu_open back to true, which is handled below.
+	if upgrade_menu_open and upgrade_menu.has_method("close_menu"):
+		upgrade_menu.close_menu()
+
+	if fast_travel_menu_open and fast_travel_menu.has_method("close_menu"):
+		fast_travel_menu.close_menu()
+
+	# Force state in case a submenu didn't emit its signal.
+	upgrade_menu_open = false
+	fast_travel_menu_open = false
+	sanctuary_menu_open = true
+
+	close_sanctuary_menu()
 
 # ==================================================
 # MENU NAVIGATION
@@ -211,13 +235,15 @@ func update_options() -> void:
 	var options: Array[Label] = [
 		rest_option,
 		upgrade_option,
-		fast_travel_option
+		fast_travel_option,
+		close_option
 	]
 
 	var names: Array[String] = [
 		"REST & SAVE",
 		"UPGRADE",
-		"FAST TRAVEL"
+		"FAST TRAVEL",
+		"CLOSE"
 	]
 
 	for i in range(options.size()):
@@ -253,6 +279,9 @@ func confirm_selection() -> void:
 
 		2:
 			open_fast_travel_menu()
+			
+		3: 
+			close_sanctuary_menu()
 
 
 # ==================================================
@@ -443,13 +472,26 @@ func _on_interaction_area_body_exited(
 	player_nearby = false
 
 	interaction_label.hide()
+	
+	# Close any open sanctuary menu or submenu.
+	if sanctuary_menu_open or upgrade_menu_open or fast_travel_menu_open:
+		close_all_menus()
 
 	# Do not destroy the player reference while
 	# a sanctuary submenu is still open.
-	if sanctuary_menu_open:
-		return
-
-	if upgrade_menu_open or fast_travel_menu_open:
-		return
+	#if sanctuary_menu_open:
+		#return
+#
+	#if upgrade_menu_open or fast_travel_menu_open:
+		#return
 
 	player = null
+
+func _is_cancel(event: InputEvent) -> bool:
+	if event.is_action("ui_cancel"):
+		return true
+
+	return (
+		event is InputEventKey
+		and event.keycode == KEY_ESCAPE
+	)
